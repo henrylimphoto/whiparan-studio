@@ -115,6 +115,12 @@
   }
   .btn-icon:active { transform: scale(0.97); }
   .btn-accent { background: var(--accent); color: #111; border-color: transparent; }
+  /* 상단 「앱 업데이트 내역」 버튼: 모바일에서는 짧은 라벨로 바뀌어 한 줄에 들어간다 */
+  .clg-short { display: none; }
+  @media (max-width: 560px) {
+    .clg-full { display: none; }
+    .clg-short { display: inline; }
+  }
   .btn-ok { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; }
   .btn-warn { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
 
@@ -713,7 +719,7 @@
         <h1 class="title-font" style="font-size:17px;">휘파란 뮤직 스튜디오 관리자 어플리케이션</h1>
         <div style="display:flex;gap:6px;align-items:center;">
           <span class="sync-badge" id="syncBadge" aria-live="polite"></span>
-          <a class="btn-icon" id="changelogBtn" href="changelog.html" style="text-decoration:none;" onclick="openChangelog(event)" title="앱 업데이트 내역">📋 앱 업데이트 내역</a>
+          <a class="btn-icon" id="changelogBtn" href="changelog.html" style="text-decoration:none;" onclick="openChangelog(event)" title="앱 업데이트 내역"><span class="clg-full">📋 앱 업데이트 내역</span><span class="clg-short">📋 업데이트</span></a>
           <span id="topExportWrap"></span>
           <button type="button" class="btn-icon logout-btn" id="logoutBtn" onclick="logoutWeb()" title="로그아웃">로그아웃</button>
         </div>
