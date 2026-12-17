@@ -1879,9 +1879,15 @@ function esc(s) {
 }
 
 /* ── 브라우저 뒤로가기·앞으로가기 내비게이션 ─────────────────────────
-   · 탭 전환·모달 열기를 브라우저 히스토리에 기록하고 URL 해시(#tab=..., #tab=...&modal=...)에도 반영한다.
-   · 일반 웹/피클 미니앱: window.history.pushState / replaceState / popstate
-   · GAS 웹앱(iframe): google.script.history.push / replace / setChangeHandler + google.script.url.getLocation
+   · 탭 전환·모달 열기를 브라우저 히스토리에 기록하고 URL 에도 반영한다.
+     - 일반 웹(http/https: GitHub Pages 등): ?tab=..., ?tab=...&modal=... 쿼리
+       (iOS Safari 는 해시만 바뀌는 pushState 를 같은 문서 점프로 보고 좌우 가장자리
+        스와이프·하단 < > 이동을 만들어 주지 않는다. 쿼리는 문서 이동으로 취급된다.)
+     - GAS 웹앱(iframe): google.script.history.push / replace + 해시 (기존 방식 유지)
+     - pushState 가 막히는 환경(피클 미니앱 웹뷰 등 http(s) 아님): #tab=... 해시로 폴백
+   · 읽을 때는 ?tab= 과 #tab= 둘 다 받아 예전 해시 북마크와도 호환한다.
+   · 홈 화면에 추가(standalone)로 열었을 때는 Safari 자체 스와이프 UI가 없으므로
+     화면 양 끝 수평 스와이프를 뒤로/앞으로로 직접 연결한다(navBindEdgeSwipe).
    · 초기화는 로그인이 끝난 뒤(navInit)에만 한다. 로그인 게이트 중에는 히스토리를 건드리지 않는다. */
 const NAV_TABS = ['home','monthly','booth','studio','revenue','customers','members','equipment'];
 const NAV_MODALS = ['hourlyModal','monthlyModal','fixedDateModal','customerModal','smsModal','memberModal','equipModal','cropModal'];
@@ -1896,12 +1902,14 @@ let navBound = false;           // popstate / setChangeHandler 등록 여부
 let navState = null;            // 현재 논리 상태 { tab, modal, from }
 let navPendingCloseId = null;   // 직접 닫은 모달 중 아직 히스토리에 반영되지 않은 것
 let navPendingCloseTimer = null;
+let navEdgeBound = false;       // standalone 가장자리 스와이프 리스너 등록 여부
 
 function navIsGas() {
   return Boolean(window.GAS_MODE && window.google && window.google.script && window.google.script.history);
 }
 function navValidTab(name) { return NAV_TABS.indexOf(name) >= 0; }
 function navValidModal(id) { return NAV_MODALS.indexOf(id) >= 0; }
+/* ?tab=...&modal=... 또는 #tab=...&modal=... 문자열을 상태로 읽는다(둘 다 허용) */
 function navNormState(raw, hash) {
   if (raw && typeof raw === 'object' && raw.w === 1 && navValidTab(raw.tab)) {
     return {
@@ -1910,7 +1918,7 @@ function navNormState(raw, hash) {
       from: (raw.from && navValidModal(raw.from)) ? raw.from : null,
     };
   }
-  var h = String(hash || '').replace(/^#/, '');
+  var h = String(hash || '').replace(/^[#?]/, '');
   if (!h) return null;
   var q = {};
   h.split('&').forEach(function (kv) {
@@ -1922,16 +1930,53 @@ function navNormState(raw, hash) {
 }
 function navHash(st) { return 'tab=' + st.tab + (st.modal ? '&modal=' + st.modal : ''); }
 function navRaw(st) { return { w: 1, tab: st.tab, modal: st.modal || null, from: st.modal ? (st.from || null) : null }; }
-function navWritePush(st) {
-  var rs = navRaw(st), h = navHash(st);
-  if (navIsGas()) { try { google.script.history.push(rs, null, h); } catch (e) {} }
-  else { try { window.history.pushState(rs, '', '#' + h); } catch (e) {} }
+/* 현재 URL 의 상태를 읽는다. 해시(폴백 모드)가 있으면 그쪽이 더 최근이다. */
+function navUrlState() {
+  var hs = '', sr = '';
+  try { hs = window.location.hash || ''; } catch (e) {}
+  try { sr = window.location.search || ''; } catch (e) {}
+  return navNormState(null, hs) || navNormState(null, sr);
 }
-function navWriteReplace(st) {
-  var rs = navRaw(st), h = navHash(st);
-  if (navIsGas()) { try { google.script.history.replace(rs, null, h); } catch (e) {} }
-  else { try { window.history.replaceState(rs, '', '#' + h); } catch (e) {} }
+/* 쿼리 모드에서 쓸 search 문자열. tab·modal 외 다른 파라미터는 그대로 둔다. */
+function navSearchWith(st) {
+  var parts = [];
+  try {
+    String(window.location.search || '').replace(/^\?/, '').split('&').forEach(function (kv) {
+      if (!kv) return;
+      var k = kv.split('=')[0];
+      try { k = decodeURIComponent(k); } catch (e) {}
+      if (k === 'tab' || k === 'modal') return;
+      parts.push(kv);
+    });
+  } catch (e) {}
+  parts.push(navHash(st));
+  return parts.join('&');
 }
+/* 일반 웹(http/https)이면 쿼리, 아니면(pushState 불가 스킴) 해시 */
+function navUseQuery() {
+  if (navIsGas()) return false;
+  try {
+    var p = String(window.location.protocol || '').toLowerCase();
+    return p === 'http:' || p === 'https:';
+  } catch (e) { return false; }
+}
+function navWrite(st, mode) {
+  var rs = navRaw(st), fn = mode === 'push' ? 'pushState' : 'replaceState';
+  if (navIsGas()) {
+    try { google.script.history[mode](rs, null, navHash(st)); } catch (e) {}
+    return;
+  }
+  if (navUseQuery()) {
+    try {
+      var url = (window.location.pathname || '') + '?' + navSearchWith(st);
+      window.history[fn](rs, '', url);
+      return;
+    } catch (e) {}
+  }
+  try { window.history[fn](rs, '', '#' + navHash(st)); } catch (e) {}
+}
+function navWritePush(st) { navWrite(st, 'push'); }
+function navWriteReplace(st) { navWrite(st, 'replace'); }
 function navModalEl(id) { return document.getElementById(id); }
 function navModalOpen(id) { var el = navModalEl(id); return !!(el && el.classList.contains('open')); }
 function navCloseModalDom(id) {
@@ -2019,10 +2064,50 @@ function navBind() {
   } else {
     window.addEventListener('popstate', function (e) {
       if (!navReady || navRestoring) return;
-      var st = navNormState(e && e.state, (window.location && window.location.hash) || '');
+      // state 가 있으면 그대로, 없으면 ?tab= / #tab= 둘 다 읽는다
+      var st = navNormState(e && e.state, '') || navUrlState();
       if (st) navApply(st);
     });
   }
+  navBindEdgeSwipe();
+}
+function navIsStandalone() {
+  try {
+    if (window.navigator && window.navigator.standalone === true) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+  } catch (e) {}
+  return false;
+}
+/* 홈 화면에 추가(standalone) 모드 보조: Safari 브라우저 UI(가장자리 스와이프)가 없으므로
+   화면 왼쪽 끝에서 오른쪽으로 = 뒤로, 오른쪽 끝에서 왼쪽으로 = 앞으로 로 직접 연결한다.
+   일반 Safari 탭에서는 Safari 자체 Edge Swipe 와 이중 실행되지 않도록 standalone 일 때만 동작한다. */
+function navBindEdgeSwipe() {
+  if (navEdgeBound) return;
+  navEdgeBound = true;
+  var EDGE = 28, MIN_DX = 60, MAX_DY = 40;
+  var sx = 0, sy = 0, side = '';
+  document.addEventListener('touchstart', function (e) {
+    side = '';
+    sy = 0; sx = 0;
+    if (!navReady || !navIsStandalone()) return;
+    if (e.touches && e.touches.length !== 1) return;   // 멀티터치(핀치·확대)는 무시
+    var t = e.touches[0]; if (!t) return;
+    var w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+    if (t.clientX <= EDGE) side = 'back';
+    else if (w && t.clientX >= w - EDGE) side = 'forward';
+    if (!side) return;
+    sx = t.clientX; sy = t.clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    var s = side; side = '';
+    if (!s || !navReady) return;
+    var t = e.changedTouches && e.changedTouches[0]; if (!t) return;
+    var dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dy) >= MAX_DY) return;                // 세로 스크롤이면 무시
+    if (s === 'back' && dx > MIN_DX) { try { window.history.back(); } catch (err) {} }
+    else if (s === 'forward' && dx < -MIN_DX) { try { window.history.forward(); } catch (err) {} }
+  }, { passive: true });
+  document.addEventListener('touchcancel', function () { side = ''; }, { passive: true });
 }
 function navInit() {
   if (navReady || navRestoring) return;
@@ -2036,7 +2121,12 @@ function navInit() {
     var initTab = initHash ? initHash.tab : (initState ? initState.tab : (navValidTab(currentTab) ? currentTab : 'home'));
     var st = { tab: initTab, modal: null, from: null };
     navApply(st);
-    navWriteReplace(st);
+    if (!navIsGas() && !initHash && !initState) {
+      // 주소에 상태가 없으면 주소(/)는 그대로 두고 history.state 만 심는다
+      try { window.history.replaceState(navRaw(st), ''); } catch (e) { navWriteReplace(st); }
+    } else {
+      navWriteReplace(st);   // #tab= 북마크 → ?tab= 로 정리, 모달은 탭만 남긴다
+    }
     navState = { tab: st.tab, modal: st.modal || null, from: null };
     navReady = true;
   };
@@ -2046,9 +2136,9 @@ function navInit() {
       catch (e) { finish('', null); }
     } else finish('', null);
   } else {
-    var h = ''; try { h = window.location.hash || ''; } catch (e) {}
     var hs = null; try { hs = window.history.state; } catch (e) {}
-    finish(h, hs);
+    var us = navUrlState();            // ?tab= 우선, #tab= 북마크도 읽는다
+    finish(us ? navHash(us) : '', hs);
   }
 }
 function navDisable() {
