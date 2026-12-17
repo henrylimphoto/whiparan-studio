@@ -713,6 +713,7 @@
         <h1 class="title-font" style="font-size:17px;">휘파란 뮤직 스튜디오 관리자 어플리케이션</h1>
         <div style="display:flex;gap:6px;align-items:center;">
           <span class="sync-badge" id="syncBadge" aria-live="polite"></span>
+          <a class="btn-icon" id="changelogBtn" href="changelog.html" style="text-decoration:none;" onclick="openChangelog(event)" title="앱 업데이트 내역">📋 앱 업데이트 내역</a>
           <span id="topExportWrap"></span>
           <button type="button" class="btn-icon logout-btn" id="logoutBtn" onclick="logoutWeb()" title="로그아웃">로그아웃</button>
         </div>
@@ -3395,6 +3396,21 @@ async function runExcelPrefetch() {
     }
   } catch { a.textContent = '📥 엑셀'; }
   finally { excelPrefetchBusy = false; }
+}
+
+/* 앱 업데이트 내역 페이지(changelog.html)
+   · 일반 웹(GitHub Pages)·피클 미니앱: 같은 오리진의 changelog.html 로 그냥 이동(<a href> 기본 동작)
+   · GAS 웹앱: 페이지가 iframe 안이라 상대 경로가 없으므로 공개 정적 페이지를 새 탭으로 연다 */
+const CHANGELOG_WEB_URL = 'https://henrylimphoto.github.io/whiparan-studio/changelog.html';
+function openChangelog(ev) {
+  if (!window.GAS_MODE) return;
+  if (ev && ev.preventDefault) ev.preventDefault();
+  try {
+    const w = window.open(CHANGELOG_WEB_URL, '_blank', 'noopener');
+    if (!w) window.top.location.href = CHANGELOG_WEB_URL;
+  } catch (e) {
+    try { window.top.location.href = CHANGELOG_WEB_URL; } catch (e2) {}
+  }
 }
 
 function buildCalCanvas() {
