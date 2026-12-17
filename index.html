@@ -1029,8 +1029,8 @@
         <div class="field"><label>영문명</label><input type="text" id="mbEng" placeholder="HONG GIL DONG" /></div>
       </div>
       <div class="form-row2">
-        <div class="field"><label>생년월일</label><input type="text" id="mbBirth" placeholder="1989-04-05" /></div>
-        <div class="field"><label>연락처</label><input type="tel" id="mbPhone" placeholder="010-0000-0000" /></div>
+        <div class="field"><label>생년월일</label><input type="text" id="mbBirth" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="YYYY-MM-DD" /></div>
+        <div class="field"><label>연락처</label><input type="tel" id="mbPhone" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="010-0000-0000" /></div>
       </div>
       <div class="form-row2">
         <div class="field"><label>이메일</label><input type="email" id="mbEmail" placeholder="example@gmail.com" /></div>
@@ -1179,7 +1179,7 @@
         </div>
         <div class="field">
           <label>연락처</label>
-          <input type="tel" id="mPhone" placeholder="010-0000-0000" />
+          <input type="tel" id="mPhone" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="010-0000-0000" />
         </div>
       </div>
       <div class="new-cust-hint" id="mNewCustHint"></div>
@@ -1238,11 +1238,11 @@
       <div class="form-row2">
         <div class="field">
           <label>연락처</label>
-          <input type="tel" id="mmPhone" placeholder="010-0000-0000" />
+          <input type="tel" id="mmPhone" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="010-0000-0000" />
         </div>
         <div class="field">
           <label>시작일 / 비고</label>
-          <input type="text" id="mmStart" placeholder="예: 2026-01-01" />
+          <input type="text" id="mmStart" autocomplete="off" placeholder="예: 2026-01-01" />
         </div>
       </div>
       <div class="field">
@@ -1331,7 +1331,7 @@
         </div>
         <div class="field">
           <label>연락처</label>
-          <input type="tel" id="cmPhone" placeholder="010-0000-0000" />
+          <input type="tel" id="cmPhone" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="010-0000-0000" />
         </div>
       </div>
       <div class="field">
@@ -1836,6 +1836,98 @@ function nowStamp() {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+/* ── 날짜·전화번호 자동 하이픈(-) 입력 ───────────────────────────────
+   - 날짜: 숫자 8자리까지 → YYYY-MM-DD (입력 중 198904 → 1989-04)
+   - 전화: 숫자 11자리까지 → 010-1234-5678 (입력 중 010-1234 / 010-123-4567)
+           02 서울번호는 9자리 02-123-4567, 10자리 02-1234-5678
+   - input 이벤트마다 숫자만 남겨 다시 포맷하므로 백스페이스·붙여넣기도 그대로 동작한다.
+   - 커서는 '앞쪽 숫자 개수' 기준으로 되돌려 놓아 중간 수정 시에도 튀지 않는다. */
+function maskDigits(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+
+function maskDate(v) {
+  const d = maskDigits(v).slice(0, 8);
+  if (d.length <= 4) return d;
+  if (d.length <= 6) return d.slice(0, 4) + '-' + d.slice(4);
+  return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6);
+}
+
+function maskPhone(v) {
+  const d = maskDigits(v).slice(0, 11);
+  if (!d) return '';
+  if (d.slice(0, 2) === '02') {                    // 서울 02: 9자리 02-123-4567 / 10자리 02-1234-5678
+    if (d.length <= 2) return d;
+    if (d.length <= 5) return '02-' + d.slice(2);
+    if (d.length <= 9) return '02-' + d.slice(2, 5) + '-' + d.slice(5);
+    return '02-' + d.slice(2, 6) + '-' + d.slice(6);
+  }
+  if (d.length <= 3) return d;
+  if (d.length <= 7) return d.slice(0, 3) + '-' + d.slice(3);
+  if (d.length <= 10) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
+  return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+}
+
+/* '시작일 / 비고' 처럼 날짜와 글이 섞일 수 있는 칸: 날짜처럼 생겼을 때만 포맷한다.
+   (예: '2026~', '2026년 3월', '10월부터' 같은 값은 손대지 않는다) */
+function isDateLike(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return true;
+  if (!/^[0-9\-./ ]+$/.test(s)) return false;
+  const d = maskDigits(s);
+  if (d.length > 8) return false;
+  if (d.length < 4) return true;                       // 계속 입력 중
+  return /^(19|20)\d{2}/.test(d);                      // 1900~2099년 형식만 날짜로 본다
+}
+
+const MASK_FIELDS = [
+  { id: 'mbBirth', kind: 'date' },        // 휘파란 멤버 — 생년월일
+  { id: 'mmStart', kind: 'date-soft' },   // 월 렌탈 — 시작일 / 비고
+  { id: 'mbPhone', kind: 'phone' },       // 휘파란 멤버 — 연락처
+  { id: 'mPhone', kind: 'phone' },        // 신규 예약 — 연락처
+  { id: 'mmPhone', kind: 'phone' },       // 월 렌탈 — 연락처
+  { id: 'cmPhone', kind: 'phone' },       // 고객 등록·수정 — 연락처
+];
+
+function maskValueFor(kind, v) {
+  if (kind === 'phone') return maskPhone(v);
+  if (kind === 'date') return maskDate(v);
+  if (kind === 'date-soft') return isDateLike(v) ? maskDate(v) : String(v == null ? '' : v);
+  return String(v == null ? '' : v);
+}
+
+function applyMaskTo(el, kind) {
+  const before = el.value;
+  const next = maskValueFor(kind, before);
+  if (next === before) return;
+  const caret = (el.selectionStart == null) ? before.length : el.selectionStart;
+  const digitsBefore = maskDigits(before.slice(0, caret)).length;
+  el.value = next;
+  try {                                                // 같은 숫자 개수 뒤로 커서 복원
+    let pos = 0, seen = 0;
+    while (pos < next.length && seen < digitsBefore) { if (/[0-9]/.test(next[pos])) seen += 1; pos += 1; }
+    el.setSelectionRange(pos, pos);
+  } catch (e) { /* selection 미지원 입력칸은 무시 */ }
+}
+
+function setupMasks() {
+  MASK_FIELDS.forEach(f => {
+    const el = document.getElementById(f.id);
+    if (!el || el.dataset.maskKind) return;
+    el.dataset.maskKind = f.kind;
+    el.addEventListener('input', () => applyMaskTo(el, f.kind));
+    el.addEventListener('blur', () => applyMaskTo(el, f.kind));   // 붙여넣기·자동완성 뒤 마무리 정리
+  });
+}
+
+/* 모달을 열 때 저장돼 있던 값을 같은 규칙으로 정규화한다. */
+function normalizeMaskFields() {
+  MASK_FIELDS.forEach(f => {
+    const el = document.getElementById(f.id);
+    if (!el) return;
+    const next = maskValueFor(f.kind, el.value);
+    if (next !== el.value) el.value = next;
+  });
+}
+
 function sortLocalBookings() {
   (DATA.local_bookings || []).sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -2476,6 +2568,7 @@ function openHourlyModal(room, dateStr, hour, existing = null, endHourOverride =
       <button class="btn-icon btn-accent" onclick="saveHourlyModal()">저장</button>`;
   }
   document.getElementById('hourlyModal').classList.add('open');
+  normalizeMaskFields();
   navModalOpened('hourlyModal');
   syncDurationHighlight();
 }
@@ -2740,6 +2833,7 @@ function openMonthlyModal(slotName, dayName) {
   document.getElementById('mmFreeUse').checked = Boolean(cell && cell.free_use);
   document.getElementById('mmDeleteBtn').style.display = cell ? 'inline-flex' : 'none';
   document.getElementById('monthlyModal').classList.add('open');
+  normalizeMaskFields();
   navModalOpened('monthlyModal');
 }
 function closeMonthlyModal() {
@@ -3631,6 +3725,7 @@ function quickBookCustomer(room, name, phone) {
   openHourlyModal(room, todayStr(), 19);
   document.getElementById('mName').value = name || '';
   document.getElementById('mPhone').value = phone || '';
+  normalizeMaskFields();
 }
 
 function selectCustEntity(ent) {
@@ -3717,6 +3812,7 @@ function openCustomerModal(c = null) {
   document.getElementById('cmMemo').value = c ? (c.memo || '') : '';
   document.getElementById('cmDeleteBtn').style.display = c ? 'inline-flex' : 'none';
   document.getElementById('customerModal').classList.add('open');
+  normalizeMaskFields();
   navModalOpened('customerModal');
 }
 function closeCustomerModal() {
@@ -3831,6 +3927,7 @@ function pickAcIdx(inputId, listId, mode, idx) {
   document.getElementById(inputId).value = c.name;
   if (mode === 'hourly') document.getElementById('mPhone').value = c.phone || '';
   else document.getElementById('mmPhone').value = c.phone || '';
+  normalizeMaskFields();
   document.getElementById(listId).classList.remove('open');
   clearNewCustomer(mode, true);
 }
@@ -3852,6 +3949,7 @@ function openQuickCustomerModal(mode, name) {
   document.getElementById('cmTitle').textContent = '신규 고객 등록';
   document.getElementById('cmName').value = name || '';
   document.getElementById('cmPhone').value = prefPhone;
+  normalizeMaskFields();
   // 열려 있던 예약 팝업 종류에 맞춰 구분·이용 구분 기본값을 미리 선택
   selectCustEntity(mode === 'monthly' ? '팀' : '개인');
   const kindLabel = mode === 'monthly' ? '월 렌탈' : (room === 'booth' ? '드럼부스' : '시간제 합주실');
@@ -4834,6 +4932,7 @@ function openMemberModal(m = null) {
   document.getElementById('mbPhotoFile').value = '';
   document.getElementById('mbDeleteBtn').style.display = m ? 'inline-flex' : 'none';
   document.getElementById('memberModal').classList.add('open');
+  normalizeMaskFields();
   navModalOpened('memberModal');
 }
 function closeMemberModal() {
@@ -5032,6 +5131,7 @@ async function deleteEquip() {
 }
 
 initTimeSelects();
+setupMasks();
 renderAll();
 function hideGasBoot() {
   const gb = document.getElementById('gasBoot');
