@@ -102,7 +102,8 @@
     display: flex; flex-direction: column; gap: 2px; min-width: 0;
   }
   .sum-cell .k { font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.01em; }
-  .sum-cell .v { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
+  .sum-cell .v { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+  #sLatest, #sDate { font-size: 16px; }
   .sum-cell .v small { font-size: 10.5px; font-weight: 700; color: var(--muted); margin-left: 3px; }
   .sum-cell.k-major .v { color: var(--major); }
   .sum-cell.k-minor .v { color: var(--minor); }
@@ -193,6 +194,13 @@
   }
   .foot strong { color: var(--text); font-weight: 700; }
 
+  @media (max-width: 480px) {
+    #sLatest, #sDate { font-size: 14px; }
+    .fchip { padding: 6px 9px; font-size: 11.5px; }
+    .fchip .n { font-size: 10px; margin-left: 2px; }
+    .chips { gap: 4px; }
+    .sum-grid { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+  }
   @media (min-width: 820px) {
     .head h1 { font-size: 30px; }
     .entry { padding: 15px 18px 14px 20px; }
@@ -217,8 +225,8 @@
   <section class="summary" aria-label="업데이트 요약">
     <div class="sum-grid">
       <div class="sum-cell"><span class="k">총 업데이트</span><span class="v" id="sTotal">–<small>건</small></span></div>
-      <div class="sum-cell"><span class="k">최신 버전</span><span class="v" id="sLatest" style="font-size:16px;">–</span></div>
-      <div class="sum-cell"><span class="k">최근 배포일</span><span class="v" id="sDate" style="font-size:16px;">–</span></div>
+      <div class="sum-cell"><span class="k">최신 버전</span><span class="v" id="sLatest">–</span></div>
+      <div class="sum-cell"><span class="k">최근 배포일</span><span class="v" id="sDate">–</span></div>
       <div class="sum-cell k-major"><span class="k">메이저</span><span class="v" id="sMajor">–</span></div>
       <div class="sum-cell k-minor"><span class="k">마이너·개선</span><span class="v" id="sMinor">–</span></div>
       <div class="sum-cell k-fix"><span class="k">버그수정</span><span class="v" id="sFix">–</span></div>
